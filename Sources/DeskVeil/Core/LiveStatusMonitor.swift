@@ -46,12 +46,16 @@ final class CodexDesktopLogWatcher {
             SELECT id, feedback_log_body
             FROM logs
             WHERE id > ?
-              AND target = 'codex_app_server::outgoing_message'
               AND (
-                feedback_log_body LIKE '%turn/started%'
-                OR feedback_log_body LIKE '%turn/completed%'
-                OR feedback_log_body LIKE '%requestUserInput%'
-                OR feedback_log_body LIKE '%requestApproval%'
+                (target = 'codex_app_server::outgoing_message' AND (
+                  feedback_log_body LIKE '%turn/started%'
+                  OR feedback_log_body LIKE '%turn/completed%'
+                  OR feedback_log_body LIKE '%requestUserInput%'
+                  OR feedback_log_body LIKE '%requestApproval%'
+                ))
+                OR (target = 'codex_core::stream_events_utils' AND (
+                  feedback_log_body LIKE '%request_user_input%'
+                ))
               )
             ORDER BY id ASC
             LIMIT 30;
@@ -81,7 +85,7 @@ final class CodexDesktopLogWatcher {
                         summary: "本轮任务已完成"
                     )
                     didChange = true
-                } else if body.contains("requestUserInput") {
+                } else if body.contains("requestUserInput") || body.contains("request_user_input") {
                     _ = try? LiveStatusStorage.write(
                         id: "codex-desktop",
                         tool: "Codex",
