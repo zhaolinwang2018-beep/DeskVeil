@@ -9,9 +9,9 @@ ICON_SRC="${1:-$ROOT/Resources/icon_source.jpg}"
 
 echo "==> 1. Building release binaries with Swift..."
 cd "$ROOT"
-swift build -c release
+swift build --disable-sandbox -c release
 
-BIN_DIR="$(swift build -c release --show-bin-path)"
+BIN_DIR="$(swift build --disable-sandbox -c release --show-bin-path)"
 echo "    Binaries in: $BIN_DIR"
 
 echo "==> 2. Generating macOS AppIcon.icns..."

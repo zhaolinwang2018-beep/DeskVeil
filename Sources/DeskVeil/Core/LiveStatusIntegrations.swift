@@ -26,7 +26,9 @@ enum LiveToolID: String, CaseIterable, Identifiable {
     var integrationMethod: String {
         switch self {
         case .claudeCode, .codex:
-            return "Hooks + 本地脱敏上报"
+            return "Hooks + 审批直批"
+        case .antigravity:
+            return "Hooks + 本地 stdio MCP"
         default:
             return "本地 stdio MCP"
         }
@@ -105,10 +107,18 @@ final class LiveStatusIntegrations {
         case .antigravity:
             let dir = "\(home)/.gemini/config"
             let cfg = "\(dir)/mcp_config.json"
+            let hooksCfg = "\(dir)/hooks.json"
             guard fm.fileExists(atPath: dir) else {
                 return ToolIntegrationStatus(tool: tool, state: .notInstalled, configPath: cfg, detail: "当前 Mac 上未检测到 Antigravity。")
             }
-            return inspectJSONHookOrMCP(tool: tool, configPath: cfg, searchKey: "deskveil-status", detailReady: "支持通过本地 stdio MCP 自动上报任务进度。")
+            let mcpStatus = inspectJSONHookOrMCP(tool: tool, configPath: cfg, searchKey: "deskveil-status", detailReady: "支持通过原生 Hooks 与本地 MCP 自动上报运行与完成弹窗。")
+            if mcpStatus.state == .connected {
+                let hooksText = (try? String(contentsOfFile: hooksCfg, encoding: .utf8))?.replacingOccurrences(of: "\\/", with: "/") ?? ""
+                if !hooksText.contains(helperBinaryPath) {
+                    return ToolIntegrationStatus(tool: tool, state: .needsRepair, configPath: cfg, detail: "需要补充写入 Antigravity Hooks 以启用自动完成弹窗。")
+                }
+            }
+            return mcpStatus
 
         case .cursor:
             let dir = "\(home)/.cursor"
@@ -174,7 +184,11 @@ final class LiveStatusIntegrations {
         switch tool {
         case .claudeCode, .codex:
             try patchHooksJSON(at: status.configPath, toolName: tool.displayName)
-        case .antigravity, .cursor, .geminiCLI, .openCode, .kimiCode:
+        case .antigravity:
+            try patchMCPJSON(at: status.configPath)
+            let hooksPath = "\(NSHomeDirectory())/.gemini/config/hooks.json"
+            try patchAntigravityHooksJSON(at: hooksPath)
+        case .cursor, .geminiCLI, .openCode, .kimiCode:
             try patchMCPJSON(at: status.configPath)
         }
     }
@@ -186,7 +200,13 @@ final class LiveStatusIntegrations {
         switch tool {
         case .claudeCode, .codex:
             try removeHooksFromJSON(at: status.configPath)
-        case .antigravity, .cursor, .geminiCLI, .openCode, .kimiCode:
+        case .antigravity:
+            try removeMCPFromJSON(at: status.configPath)
+            let hooksPath = "\(NSHomeDirectory())/.gemini/config/hooks.json"
+            if FileManager.default.fileExists(atPath: hooksPath) {
+                try removeAntigravityHooksFromJSON(at: hooksPath)
+            }
+        case .cursor, .geminiCLI, .openCode, .kimiCode:
             try removeMCPFromJSON(at: status.configPath)
         }
     }
@@ -330,6 +350,40 @@ final class LiveStatusIntegrations {
         guard var servers = root["mcpServers"] as? [String: Any] else { return }
         servers.removeValue(forKey: "deskveil")
         root["mcpServers"] = servers
+        try saveJSONObject(root, to: path)
+    }
+
+    private func patchAntigravityHooksJSON(at path: String) throws {
+        backupIfNeeded(path: path)
+        var root = try loadJSONObject(at: path)
+        let bin = helperBinaryPath
+        let preCmd = "if [ -x \"\(bin)\" ]; then \"\(bin)\" running \"思考与处理中\" --tool \"Antigravity\" --id \"antigravity-session\" >/dev/null 2>&1 & fi; printf '{}'"
+        let stopCmd = "if [ -x \"\(bin)\" ]; then \"\(bin)\" done \"本轮任务已完成\" --tool \"Antigravity\" --id \"antigravity-session\" >/dev/null 2>&1 & fi; printf '{}'"
+
+        root["deskveil-live-status"] = [
+            "enabled": true,
+            "PreInvocation": [
+                [
+                    "type": "command",
+                    "command": preCmd,
+                    "timeout": 5
+                ]
+            ],
+            "Stop": [
+                [
+                    "type": "command",
+                    "command": stopCmd,
+                    "timeout": 5
+                ]
+            ]
+        ]
+        try saveJSONObject(root, to: path)
+    }
+
+    private func removeAntigravityHooksFromJSON(at path: String) throws {
+        backupIfNeeded(path: path)
+        var root = try loadJSONObject(at: path)
+        root.removeValue(forKey: "deskveil-live-status")
         try saveJSONObject(root, to: path)
     }
 
