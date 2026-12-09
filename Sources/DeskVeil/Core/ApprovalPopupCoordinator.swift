@@ -161,10 +161,12 @@ final class ApprovalPopupCoordinator: ObservableObject {
                 ))
             }
 
-            // 2. Passive waiting records (Antigravity, Cursor, Gemini CLI, MCP, etc.)
+            // 2. Passive waiting records (Antigravity, Cursor, Gemini CLI, Codex Desktop, MCP, etc.)
             let interactiveTools = Set(pendingRequests.map { $0.tool.lowercased() })
             for rec in model.liveMonitor.records where rec.state == .waiting {
                 if interactiveTools.contains(rec.tool.lowercased()) { continue }
+                // Never pop up stale waiting records left over from before DeskVeil launched
+                guard rec.updatedAt >= launchTimestamp else { continue }
                 if let dismissedAt = dismissedPassiveIDs[rec.id], rec.updatedAt <= dismissedAt {
                     continue
                 }
