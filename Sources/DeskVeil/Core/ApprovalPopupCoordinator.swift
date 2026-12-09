@@ -168,10 +168,11 @@ final class ApprovalPopupCoordinator: ObservableObject {
                 if let dismissedAt = dismissedPassiveIDs[rec.id], rec.updatedAt <= dismissedAt {
                     continue
                 }
+                let isQuestion = rec.summary.contains("向你提问")
                 cards.append(ApprovalCardItem(
                     id: "live-\(rec.id)",
                     tool: rec.tool,
-                    title: "等待审批",
+                    title: isQuestion ? "等待回复" : "等待审批",
                     detail: rec.summary,
                     sourceAppHint: nil,
                     createdAt: rec.updatedAt,
@@ -412,16 +413,26 @@ struct ApprovalToastCardView: View {
         return false
     }
 
+    private var isQuestionCard: Bool {
+        if case .passive = card.kind {
+            return card.title == "等待回复" || card.detail.contains("向你提问")
+        }
+        return false
+    }
+
     private var accentColor: Color {
         if isCompletionCard {
             return card.isFailed ? .red : .green
         }
-        return .orange
+        return isQuestionCard ? .cyan : .orange
     }
 
     private var headerTitle: String {
         if isCompletionCard {
             return card.isFailed ? "\(card.tool) 任务失败" : "\(card.tool) 工作已完成"
+        }
+        if isQuestionCard {
+            return "\(card.tool) 向你提问"
         }
         return "\(card.tool) 需要审批"
     }
@@ -517,12 +528,12 @@ struct ApprovalToastCardView: View {
                     Button {
                         onAction(.deferToApp)
                     } label: {
-                        Label("前往审批", systemImage: "arrow.up.forward.app.fill")
+                        Label(isQuestionCard ? "前往回复" : "前往审批", systemImage: "arrow.up.forward.app.fill")
                             .font(.system(size: 12, weight: .semibold))
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(.indigo)
+                    .tint(isQuestionCard ? .cyan : .indigo)
                     .controlSize(.small)
 
                     Button("忽略") {

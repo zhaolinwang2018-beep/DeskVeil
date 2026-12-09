@@ -271,6 +271,11 @@ final class LiveStatusIntegrations {
         return "if [ -x \"\(bin)\" ]; then \"\(bin)\" approve --tool \"\(toolName)\"; fi"
     }
 
+    private func preToolHookCommand(toolName: String) -> String {
+        let bin = helperBinaryPath
+        return "if [ -x \"\(bin)\" ]; then \"\(bin)\" pre-tool --tool \"\(toolName)\"; fi"
+    }
+
     private func patchHooksJSON(at path: String, toolName: String) throws {
         backupIfNeeded(path: path)
         var root = try loadJSONObject(at: path)
@@ -279,7 +284,7 @@ final class LiveStatusIntegrations {
         let isCodex = toolName.lowercased().contains("codex")
         var mapping: [(event: String, command: String, timeout: Int?)] = [
             ("UserPromptSubmit", hookCommand(state: "running", summary: "思考与处理中", toolName: toolName), 5),
-            ("PreToolUse", hookCommand(state: "running", summary: "正在调用工具", toolName: toolName), 5),
+            ("PreToolUse", preToolHookCommand(toolName: toolName), 5),
             ("PermissionRequest", approveHookCommand(toolName: toolName), 95),
             ("Stop", hookCommand(state: "done", summary: "任务已完成", toolName: toolName), 5)
         ]
@@ -368,6 +373,7 @@ final class LiveStatusIntegrations {
         var root = try loadJSONObject(at: path)
         let bin = helperBinaryPath
         let preCmd = "if [ -x \"\(bin)\" ]; then \"\(bin)\" running \"思考与处理中\" --tool \"Antigravity\" --id \"antigravity-session\" >/dev/null 2>&1 & fi; printf '{}'"
+        let preToolQuestionCmd = "if [ -x \"\(bin)\" ]; then \"\(bin)\" pre-tool --tool \"Antigravity\" --json-out; else printf '{}'; fi"
         let stopCmd = "if [ -x \"\(bin)\" ]; then \"\(bin)\" done \"本轮任务已完成\" --tool \"Antigravity\" --id \"antigravity-session\" >/dev/null 2>&1 & fi; printf '{}'"
 
         root["deskveil-live-status"] = [
@@ -377,6 +383,18 @@ final class LiveStatusIntegrations {
                     "type": "command",
                     "command": preCmd,
                     "timeout": 5
+                ]
+            ],
+            "PreToolUse": [
+                [
+                    "matcher": "ask_question|request_user_input",
+                    "hooks": [
+                        [
+                            "type": "command",
+                            "command": preToolQuestionCmd,
+                            "timeout": 5
+                        ]
+                    ]
                 ]
             ],
             "Stop": [

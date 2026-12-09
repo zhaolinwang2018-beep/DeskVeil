@@ -17,6 +17,8 @@ struct DeskVeilStatusCLI {
             runMCPServer()
         case "approve":
             handleApprove(rest: Array(args.dropFirst()))
+        case "pre-tool":
+            handlePreTool(rest: Array(args.dropFirst()))
         case "running", "waiting", "done", "fail", "failed":
             handleStateUpdate(command: subcommand.lowercased(), rest: Array(args.dropFirst()))
         case "clear":
@@ -270,6 +272,69 @@ struct DeskVeilStatusCLI {
                 exit(0)
             }
             Thread.sleep(forTimeInterval: 0.15)
+        }
+        exit(0)
+    }
+
+    // MARK: - Fast PreToolUse Hook (`deskveil-status pre-tool`)
+    // Detects question/clarification tools (request_user_input, AskUserQuestion, ask_question)
+    // and reports `.waiting` so DeskVeil pops up a "向你提问 · 前往回复" floating card.
+
+    private static func handlePreTool(rest: [String]) {
+        let parsed = parseFlags(rest)
+        let emitEmptyJSON = rest.contains("--json-out")
+        let toolDisplayName = parsed.tool ?? ProcessInfo.processInfo.environment["DESKVEIL_TOOL"] ?? "AI Agent"
+
+        var sessionId = parsed.id ?? "\(toolDisplayName.lowercased())-session"
+        var invokedTool = ""
+        var questionPreview = ""
+
+        if isatty(STDIN_FILENO) == 0 {
+            let stdinData = FileHandle.standardInput.readDataToEndOfFile()
+            if !stdinData.isEmpty,
+               let obj = try? JSONSerialization.jsonObject(with: stdinData) as? [String: Any] {
+                if let sid = (obj["session_id"] as? String) ?? (obj["conversationId"] as? String), !sid.isEmpty {
+                    sessionId = sid
+                }
+                if let tn = obj["tool_name"] as? String {
+                    invokedTool = tn
+                } else if let tc = obj["toolCall"] as? [String: Any], let tn = tc["name"] as? String {
+                    invokedTool = tn
+                }
+
+                let inputDict = (obj["tool_input"] as? [String: Any])
+                    ?? ((obj["toolCall"] as? [String: Any])?["args"] as? [String: Any])
+                if let inputDict {
+                    if let questions = inputDict["questions"] as? [[String: Any]],
+                       let firstQ = questions.first?["question"] as? String, !firstQ.isEmpty {
+                        questionPreview = firstQ
+                    } else if let q = (inputDict["question"] as? String)
+                                ?? (inputDict["prompt"] as? String)
+                                ?? (inputDict["message"] as? String), !q.isEmpty {
+                        questionPreview = q
+                    }
+                }
+            }
+        }
+
+        let lowerTool = invokedTool.lowercased()
+        let isQuestionTool = lowerTool.contains("request_user_input")
+            || lowerTool.contains("ask_question")
+            || lowerTool.contains("askuserquestion")
+            || lowerTool.contains("ask_user")
+            || lowerTool.contains("elicit")
+
+        if isQuestionTool {
+            let summary = questionPreview.isEmpty ? "向你提问，等待回复" : "向你提问：\(questionPreview)"
+            _ = try? LiveStatusStorage.write(id: sessionId, tool: toolDisplayName, state: .waiting, summary: summary)
+        } else {
+            let summary = invokedTool.isEmpty ? "正在调用工具" : "正在使用 \(invokedTool)"
+            _ = try? LiveStatusStorage.write(id: sessionId, tool: toolDisplayName, state: .running, summary: summary)
+        }
+
+        if emitEmptyJSON {
+            print("{}")
+            fflush(stdout)
         }
         exit(0)
     }
