@@ -10,6 +10,8 @@ final class CodexDesktopLogWatcher {
     private let dbPath: String
     private var lastSeenID: Int64 = 0
     private var initialized = false
+    private var inActiveTurn = false
+    private var isWaitingForApproval = false
     private let queue = DispatchQueue(label: "local.deskveil.codex-log-watcher", qos: .utility)
 
     init() {
@@ -50,6 +52,7 @@ final class CodexDesktopLogWatcher {
                 (target = 'codex_app_server::outgoing_message' AND (
                   feedback_log_body LIKE '%turn/started%'
                   OR feedback_log_body LIKE '%turn/completed%'
+                  OR feedback_log_body LIKE '%thread/status/changed%'
                   OR feedback_log_body LIKE '%requestUserInput%'
                   OR feedback_log_body LIKE '%requestApproval%'
                 ))
@@ -58,7 +61,7 @@ final class CodexDesktopLogWatcher {
                 ))
               )
             ORDER BY id ASC
-            LIMIT 30;
+            LIMIT 40;
             """
 
             var stmt: OpaquePointer?
@@ -68,16 +71,24 @@ final class CodexDesktopLogWatcher {
             defer { sqlite3_finalize(stmt) }
             sqlite3_bind_int64(stmt, 1, self.lastSeenID)
 
-            var didChange = false
+            var events: [String] = []
             while sqlite3_step(stmt) == SQLITE_ROW {
                 let rowID = sqlite3_column_int64(stmt, 0)
                 if rowID > self.lastSeenID {
                     self.lastSeenID = rowID
                 }
-                guard let cStr = sqlite3_column_text(stmt, 1) else { continue }
-                let body = String(cString: cStr)
+                if let cStr = sqlite3_column_text(stmt, 1) {
+                    events.append(String(cString: cStr))
+                }
+            }
 
+            guard !events.isEmpty else { return }
+
+            var didChange = false
+            for (idx, body) in events.enumerated() {
                 if body.contains("turn/completed") {
+                    self.inActiveTurn = false
+                    self.isWaitingForApproval = false
                     _ = try? LiveStatusStorage.write(
                         id: "codex-desktop",
                         tool: "Codex",
@@ -85,7 +96,19 @@ final class CodexDesktopLogWatcher {
                         summary: "本轮任务已完成"
                     )
                     didChange = true
+                } else if body.contains("turn/started") {
+                    self.inActiveTurn = true
+                    self.isWaitingForApproval = false
+                    _ = try? LiveStatusStorage.write(
+                        id: "codex-desktop",
+                        tool: "Codex",
+                        state: .running,
+                        summary: "正在处理任务"
+                    )
+                    didChange = true
                 } else if body.contains("requestUserInput") || body.contains("request_user_input") {
+                    self.inActiveTurn = true
+                    self.isWaitingForApproval = true
                     _ = try? LiveStatusStorage.write(
                         id: "codex-desktop",
                         tool: "Codex",
@@ -94,6 +117,8 @@ final class CodexDesktopLogWatcher {
                     )
                     didChange = true
                 } else if body.contains("requestApproval") {
+                    self.inActiveTurn = true
+                    self.isWaitingForApproval = true
                     _ = try? LiveStatusStorage.write(
                         id: "codex-desktop",
                         tool: "Codex",
@@ -101,14 +126,36 @@ final class CodexDesktopLogWatcher {
                         summary: "请求操作审批"
                     )
                     didChange = true
-                } else if body.contains("turn/started") {
-                    _ = try? LiveStatusStorage.write(
-                        id: "codex-desktop",
-                        tool: "Codex",
-                        state: .running,
-                        summary: "正在处理任务"
-                    )
-                    didChange = true
+                } else if body.contains("thread/status/changed") {
+                    // A thread/status/changed paired with an immediately following turn/started or
+                    // turn/completed in the same batch is a normal turn lifecycle transition.
+                    let nextBody = (idx + 1 < events.count) ? events[idx + 1] : ""
+                    if nextBody.contains("turn/started") || nextBody.contains("turn/completed") {
+                        continue
+                    }
+                    // Standalone mid-turn thread/status/changed means Codex Desktop entered or left
+                    // an approval / permission gate (e.g. internet access or command confirmation).
+                    if self.inActiveTurn {
+                        if !self.isWaitingForApproval {
+                            self.isWaitingForApproval = true
+                            _ = try? LiveStatusStorage.write(
+                                id: "codex-desktop",
+                                tool: "Codex",
+                                state: .waiting,
+                                summary: "请求权限或操作审批"
+                            )
+                            didChange = true
+                        } else {
+                            self.isWaitingForApproval = false
+                            _ = try? LiveStatusStorage.write(
+                                id: "codex-desktop",
+                                tool: "Codex",
+                                state: .running,
+                                summary: "正在处理任务"
+                            )
+                            didChange = true
+                        }
+                    }
                 }
             }
 
