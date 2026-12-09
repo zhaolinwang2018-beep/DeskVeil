@@ -14,7 +14,19 @@
 [![Swift](https://img.shields.io/badge/Swift-SwiftUI%20%2B%20AppKit-F05138.svg)](#)
 [![爱发电 Sponsor](https://img.shields.io/badge/%E7%88%B1%E5%8F%91%E7%94%B5-%E8%B5%9E%E5%8A%A9%E6%94%AF%E6%8C%81-946ce6.svg)](https://ifdian.net/a/deskveil)
 
-[直接下载最新版 DMG](https://github.com/zhaolinwang2018-beep/DeskVeil/releases/latest) · [核心特性](#核心特性) · [AI 工具接入](#支持的-ai-编程工具) · [从源码编译](#从源码本地编译) · [赞助与支持](#赞助与支持sponsor)
+[直接下载最新版 DMG](https://github.com/zhaolinwang2018-beep/DeskVeil/releases/latest) · [演示预览](#演示效果) · [核心特性](#核心特性) · [AI 工具接入](#支持的-ai-编程工具) · [从源码编译](#从源码本地编译) · [赞助与支持](#赞助与支持sponsor)
+
+</div>
+
+---
+
+## 演示效果
+
+<div align="center">
+
+| 演示 1：锁屏与隐私保护 | 演示 2：实时交互与悬浮提醒 |
+| :---: | :---: |
+| <img src="Resources/demo_1.gif" alt="DeskVeil Demo 1" width="420" /> | <img src="Resources/demo_2.gif" alt="DeskVeil Demo 2" width="420" /> |
 
 </div>
 
