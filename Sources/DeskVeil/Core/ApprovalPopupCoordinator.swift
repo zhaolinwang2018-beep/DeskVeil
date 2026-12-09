@@ -7,6 +7,7 @@ struct ApprovalCardItem: Identifiable, Equatable {
     enum Kind: Equatable {
         case interactive(ApprovalRequest)
         case passive(LiveStatusRecord)
+        case completion(LiveStatusRecord)
     }
 
     var id: String
@@ -16,6 +17,7 @@ struct ApprovalCardItem: Identifiable, Equatable {
     var sourceAppHint: String?
     var createdAt: Date
     var canDirectApprove: Bool
+    var isFailed: Bool = false
     var kind: Kind
 }
 
@@ -27,6 +29,8 @@ final class ApprovalPopupCoordinator: ObservableObject {
     private var pollTimer: Timer?
     private var heartbeatTimer: Timer?
     private var dismissedPassiveIDs: [String: Date] = [:]
+    private var dismissedCompletionTimestamps: [String: Date] = [:]
+    private var launchTimestamp: Date = Date()
     private var demoCards: [ApprovalCardItem] = []
 
     private weak var model: AppModel?
@@ -98,10 +102,34 @@ final class ApprovalPopupCoordinator: ObservableObject {
         refreshCards()
     }
 
+    func triggerDemoCompletionPopup() {
+        let rec = LiveStatusRecord(
+            id: "demo-done-\(UUID().uuidString.prefix(6))",
+            tool: "Codex",
+            state: .done,
+            summary: "已完成代码重构与打包验证",
+            startedAt: Date().addingTimeInterval(-95),
+            updatedAt: Date()
+        )
+        let card = ApprovalCardItem(
+            id: rec.id,
+            tool: rec.tool,
+            title: "任务已完成",
+            detail: rec.summary,
+            sourceAppHint: nil,
+            createdAt: Date(),
+            canDirectApprove: false,
+            isFailed: false,
+            kind: .completion(rec)
+        )
+        demoCards = [card]
+        refreshCards()
+    }
+
     func refreshCards() {
         guard let model else { return }
-        // Never show interactive approval popups while locked or disabled
-        guard model.approvalPopupEnabled, !model.isLocked else {
+        // Never show floating popups while locked or when both popup types are disabled
+        guard !model.isLocked, (model.approvalPopupEnabled || model.completionPopupEnabled) else {
             if !activeCards.isEmpty {
                 activeCards = []
             }
@@ -109,44 +137,78 @@ final class ApprovalPopupCoordinator: ObservableObject {
             return
         }
 
+        let now = Date()
         var cards: [ApprovalCardItem] = []
 
-        // 1. Synchronous PermissionRequest cards (Claude Code / Codex)
-        let pendingRequests = ApprovalStorage.loadPendingRequests()
-        for req in pendingRequests {
-            cards.append(ApprovalCardItem(
-                id: "req-\(req.id)",
-                tool: req.tool,
-                title: req.actionTitle,
-                detail: req.detail,
-                sourceAppHint: req.sourceAppHint,
-                createdAt: req.createdAt,
-                canDirectApprove: true,
-                kind: .interactive(req)
-            ))
-        }
-
-        // 2. Passive waiting records (Antigravity, Cursor, Gemini CLI, MCP, etc.)
-        let interactiveTools = Set(pendingRequests.map { $0.tool.lowercased() })
-        for rec in model.liveMonitor.records where rec.state == .waiting {
-            // Avoid duplicate card if an interactive PermissionRequest is already open for this tool
-            if interactiveTools.contains(rec.tool.lowercased()) { continue }
-            if let dismissedAt = dismissedPassiveIDs[rec.id], rec.updatedAt <= dismissedAt {
-                continue
+        if model.approvalPopupEnabled {
+            // 1. Synchronous PermissionRequest cards (Claude Code / Codex)
+            let pendingRequests = ApprovalStorage.loadPendingRequests()
+            for req in pendingRequests {
+                cards.append(ApprovalCardItem(
+                    id: "req-\(req.id)",
+                    tool: req.tool,
+                    title: req.actionTitle,
+                    detail: req.detail,
+                    sourceAppHint: req.sourceAppHint,
+                    createdAt: req.createdAt,
+                    canDirectApprove: true,
+                    kind: .interactive(req)
+                ))
             }
-            cards.append(ApprovalCardItem(
-                id: "live-\(rec.id)",
-                tool: rec.tool,
-                title: "等待审批",
-                detail: rec.summary,
-                sourceAppHint: nil,
-                createdAt: rec.updatedAt,
-                canDirectApprove: false,
-                kind: .passive(rec)
-            ))
+
+            // 2. Passive waiting records (Antigravity, Cursor, Gemini CLI, MCP, etc.)
+            let interactiveTools = Set(pendingRequests.map { $0.tool.lowercased() })
+            for rec in model.liveMonitor.records where rec.state == .waiting {
+                if interactiveTools.contains(rec.tool.lowercased()) { continue }
+                if let dismissedAt = dismissedPassiveIDs[rec.id], rec.updatedAt <= dismissedAt {
+                    continue
+                }
+                cards.append(ApprovalCardItem(
+                    id: "live-\(rec.id)",
+                    tool: rec.tool,
+                    title: "等待审批",
+                    detail: rec.summary,
+                    sourceAppHint: nil,
+                    createdAt: rec.updatedAt,
+                    canDirectApprove: false,
+                    kind: .passive(rec)
+                ))
+            }
         }
 
-        // 3. Demo cards (when user clicks "测试审批弹窗")
+        // 3. Task completion / failure toast notifications (fresh within last 12s)
+        if model.completionPopupEnabled {
+            for rec in model.liveMonitor.records where rec.state == .done || rec.state == .failed {
+                // Only show completions that occurred after DeskVeil launched and within the last 12 seconds
+                guard rec.updatedAt >= launchTimestamp,
+                      now.timeIntervalSince(rec.updatedAt) <= 12.0 else {
+                    continue
+                }
+                if let dismissedAt = dismissedCompletionTimestamps[rec.id], rec.updatedAt <= dismissedAt {
+                    continue
+                }
+                let failed = (rec.state == .failed)
+                cards.append(ApprovalCardItem(
+                    id: "done-\(rec.id)",
+                    tool: rec.tool,
+                    title: failed ? "执行失败" : "任务已完成",
+                    detail: rec.summary,
+                    sourceAppHint: nil,
+                    createdAt: rec.updatedAt,
+                    canDirectApprove: false,
+                    isFailed: failed,
+                    kind: .completion(rec)
+                ))
+            }
+        }
+
+        // 4. Demo cards (auto-expire demo completion after 12s)
+        demoCards.removeAll { card in
+            if case .completion = card.kind, now.timeIntervalSince(card.createdAt) > 12.0 {
+                return true
+            }
+            return false
+        }
         cards.append(contentsOf: demoCards)
 
         if cards != activeCards {
@@ -178,6 +240,11 @@ final class ApprovalPopupCoordinator: ObservableObject {
             }
         case .passive(let rec):
             dismissedPassiveIDs[rec.id] = Date()
+            if decision == .deferToApp {
+                activateToolWindow(tool: card.tool, sourceHint: card.sourceAppHint)
+            }
+        case .completion(let rec):
+            dismissedCompletionTimestamps[rec.id] = Date()
             if decision == .deferToApp {
                 activateToolWindow(tool: card.tool, sourceHint: card.sourceAppHint)
             }
@@ -308,15 +375,34 @@ struct ApprovalToastCardView: View {
     let card: ApprovalCardItem
     let onAction: (ApprovalDecision) -> Void
 
+    private var isCompletionCard: Bool {
+        if case .completion = card.kind { return true }
+        return false
+    }
+
+    private var accentColor: Color {
+        if isCompletionCard {
+            return card.isFailed ? .red : .green
+        }
+        return .orange
+    }
+
+    private var headerTitle: String {
+        if isCompletionCard {
+            return card.isFailed ? "\(card.tool) 任务失败" : "\(card.tool) 工作已完成"
+        }
+        return "\(card.tool) 需要审批"
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Circle()
-                    .fill(Color.orange)
+                    .fill(accentColor)
                     .frame(width: 8, height: 8)
-                    .shadow(color: .orange.opacity(0.8), radius: 4)
+                    .shadow(color: accentColor.opacity(0.8), radius: 4)
 
-                Text("\(card.tool) 需要审批")
+                Text(headerTitle)
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundColor(.primary)
 
@@ -324,10 +410,10 @@ struct ApprovalToastCardView: View {
 
                 Text(card.title)
                     .font(.system(size: 10, weight: .medium))
-                    .foregroundColor(.orange)
+                    .foregroundColor(accentColor)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 2)
-                    .background(Color.orange.opacity(0.15), in: Capsule())
+                    .background(accentColor.opacity(0.15), in: Capsule())
 
                 Button {
                     onAction(.deferToApp)
@@ -350,7 +436,24 @@ struct ApprovalToastCardView: View {
                 .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
 
             HStack(spacing: 8) {
-                if card.canDirectApprove {
+                if isCompletionCard {
+                    Button {
+                        onAction(.deferToApp)
+                    } label: {
+                        Label("进入查看结果", systemImage: "arrow.up.forward.app.fill")
+                            .font(.system(size: 12, weight: .semibold))
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(card.isFailed ? .red : .green)
+                    .controlSize(.small)
+
+                    Button("关闭") {
+                        onAction(.deny)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                } else if card.canDirectApprove {
                     Button {
                         onAction(.allow)
                     } label: {

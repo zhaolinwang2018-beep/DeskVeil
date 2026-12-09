@@ -71,6 +71,18 @@ struct LiveStatusPageView: View {
 
                     Divider()
 
+                    Toggle(isOn: $model.completionPopupEnabled) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("任务完成悬浮提醒")
+                                .font(.system(size: 13, weight: .medium))
+                            Text("AI 工具完成任务或执行失败时，右上角弹出轻提醒卡片，点击「进入查看结果」一键切回对应软件（12 秒后自动收起）。")
+                                .font(.system(size: 11))
+                                .foregroundColor(.secondary)
+                        }
+                    }
+
+                    Divider()
+
                     HStack(spacing: 10) {
                         if liveMonitor.isSimulating {
                             Button("清除模拟状态") {
@@ -95,6 +107,11 @@ struct LiveStatusPageView: View {
 
                         Button("测试审批弹窗") {
                             model.approvalCoordinator.triggerDemoPopup()
+                        }
+                        .buttonStyle(.bordered)
+
+                        Button("测试完成弹窗") {
+                            model.approvalCoordinator.triggerDemoCompletionPopup()
                         }
                         .buttonStyle(.bordered)
 

@@ -176,6 +176,12 @@ final class AppModel: ObservableObject {
             approvalCoordinator.onLockStateChanged()
         }
     }
+    @Published var completionPopupEnabled: Bool {
+        didSet {
+            defaults.set(completionPopupEnabled, forKey: Keys.completionPopupEnabled)
+            approvalCoordinator.onLockStateChanged()
+        }
+    }
     @Published private(set) var toolStatuses: [ToolIntegrationStatus] = []
 
     // Subsystems
@@ -212,6 +218,7 @@ final class AppModel: ObservableObject {
         static let alwaysShowDockIcon = "deskveil.alwaysShowDockIcon"
         static let liveStatusMasterEnabled = "deskveil.liveStatusMasterEnabled"
         static let approvalPopupEnabled = "deskveil.approvalPopupEnabled"
+        static let completionPopupEnabled = "deskveil.completionPopupEnabled"
         static let windowFilterMode = "deskveil.windowFilterMode"
         static let blacklistAction = "deskveil.blacklistAction"
         static let windowMaskStyle = "deskveil.windowMaskStyle"
@@ -235,6 +242,7 @@ final class AppModel: ObservableObject {
         self.alwaysShowDockIcon = defaults.bool(forKey: Keys.alwaysShowDockIcon)
         self.liveStatusMasterEnabled = defaults.bool(forKey: Keys.liveStatusMasterEnabled)
         self.approvalPopupEnabled = defaults.object(forKey: Keys.approvalPopupEnabled) as? Bool ?? true
+        self.completionPopupEnabled = defaults.object(forKey: Keys.completionPopupEnabled) as? Bool ?? true
         self.windowFilterMode = defaults.string(forKey: Keys.windowFilterMode).flatMap(WindowFilterMode.init(rawValue:)) ?? .off
         self.blacklistAction = defaults.string(forKey: Keys.blacklistAction).flatMap(BlacklistAction.init(rawValue:)) ?? .hideApps
         self.windowMaskStyle = defaults.string(forKey: Keys.windowMaskStyle).flatMap(WindowMaskStyle.init(rawValue:)) ?? .solidBlack
