@@ -276,13 +276,21 @@ final class LiveStatusIntegrations {
         var root = try loadJSONObject(at: path)
         var hooks = root["hooks"] as? [String: Any] ?? [:]
 
-        let mapping: [(event: String, command: String)] = [
-            ("UserPromptSubmit", hookCommand(state: "running", summary: "思考与处理中", toolName: toolName)),
-            ("PreToolUse", hookCommand(state: "running", summary: "正在调用工具", toolName: toolName)),
-            ("Notification", hookCommand(state: "waiting", summary: "等待确认或审批", toolName: toolName)),
-            ("PermissionRequest", approveHookCommand(toolName: toolName)),
-            ("Stop", hookCommand(state: "done", summary: "任务已完成", toolName: toolName))
+        let isCodex = toolName.lowercased().contains("codex")
+        var mapping: [(event: String, command: String, timeout: Int?)] = [
+            ("UserPromptSubmit", hookCommand(state: "running", summary: "思考与处理中", toolName: toolName), 5),
+            ("PreToolUse", hookCommand(state: "running", summary: "正在调用工具", toolName: toolName), 5),
+            ("PermissionRequest", approveHookCommand(toolName: toolName), 95),
+            ("Stop", hookCommand(state: "done", summary: "任务已完成", toolName: toolName), 5)
         ]
+        if !isCodex {
+            mapping.append(("Notification", hookCommand(state: "waiting", summary: "等待确认或审批", toolName: toolName), 5))
+        } else {
+            // Remove unsupported empty Notification key if previously written to Codex hooks.json
+            if let notif = hooks["Notification"] as? [[String: Any]], notif.isEmpty {
+                hooks.removeValue(forKey: "Notification")
+            }
+        }
 
         for item in mapping {
             var entries = hooks[item.event] as? [[String: Any]] ?? []
@@ -293,13 +301,15 @@ final class LiveStatusIntegrations {
                 }
                 return false
             }
+            var hookDict: [String: Any] = [
+                "type": "command",
+                "command": item.command
+            ]
+            if let timeout = item.timeout {
+                hookDict["timeout"] = timeout
+            }
             let newEntry: [String: Any] = [
-                "hooks": [
-                    [
-                        "type": "command",
-                        "command": item.command
-                    ]
-                ]
+                "hooks": [hookDict]
             ]
             entries.append(newEntry)
             hooks[item.event] = entries

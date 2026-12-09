@@ -198,20 +198,32 @@ struct DeskVeilStatusCLI {
             ApprovalStorage.cleanup(id: request.id)
         }
 
+        let isCodex = toolName.lowercased().contains("codex")
         let deadline = Date().addingTimeInterval(90)
         while Date() < deadline {
             if let response = ApprovalStorage.readResponse(for: request.id) {
                 switch response.decision {
                 case .allow:
                     _ = try? LiveStatusStorage.write(id: sessionId, tool: toolName, state: .running, summary: "已同意 · 继续执行")
-                    let out: [String: Any] = [
-                        "hookSpecificOutput": [
-                            "hookEventName": "PermissionRequest",
-                            "decision": [
-                                "behavior": "allow"
+                    let out: [String: Any]
+                    if isCodex {
+                        out = [
+                            "hookSpecificOutput": [
+                                "hookEventName": "PermissionRequest",
+                                "permissionDecision": "allow",
+                                "permissionDecisionReason": "用户在 DeskVeil 弹窗中同意了此操作"
                             ]
                         ]
-                    ]
+                    } else {
+                        out = [
+                            "hookSpecificOutput": [
+                                "hookEventName": "PermissionRequest",
+                                "decision": [
+                                    "behavior": "allow"
+                                ]
+                            ]
+                        ]
+                    }
                     if let data = try? JSONSerialization.data(withJSONObject: out),
                        let str = String(data: data, encoding: .utf8) {
                         print(str)
@@ -221,15 +233,26 @@ struct DeskVeilStatusCLI {
 
                 case .deny:
                     _ = try? LiveStatusStorage.write(id: sessionId, tool: toolName, state: .failed, summary: "已拒绝审批")
-                    let out: [String: Any] = [
-                        "hookSpecificOutput": [
-                            "hookEventName": "PermissionRequest",
-                            "decision": [
-                                "behavior": "deny",
-                                "message": "用户在 DeskVeil 弹窗中拒绝了此操作"
+                    let out: [String: Any]
+                    if isCodex {
+                        out = [
+                            "hookSpecificOutput": [
+                                "hookEventName": "PermissionRequest",
+                                "permissionDecision": "deny",
+                                "permissionDecisionReason": "用户在 DeskVeil 弹窗中拒绝了此操作"
                             ]
                         ]
-                    ]
+                    } else {
+                        out = [
+                            "hookSpecificOutput": [
+                                "hookEventName": "PermissionRequest",
+                                "decision": [
+                                    "behavior": "deny",
+                                    "message": "用户在 DeskVeil 弹窗中拒绝了此操作"
+                                ]
+                            ]
+                        ]
+                    }
                     if let data = try? JSONSerialization.data(withJSONObject: out),
                        let str = String(data: data, encoding: .utf8) {
                         print(str)
