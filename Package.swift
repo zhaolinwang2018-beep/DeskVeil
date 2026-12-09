@@ -33,7 +33,8 @@ let package = Package(
                 .linkedFramework("CryptoKit"),
                 .linkedFramework("LocalAuthentication"),
                 .linkedFramework("LocalAuthenticationEmbeddedUI"),
-                .linkedFramework("ServiceManagement")
+                .linkedFramework("ServiceManagement"),
+                .linkedLibrary("sqlite3")
             ]
         )
     ]

@@ -1,5 +1,121 @@
 import Foundation
+import SQLite3
 import DeskVeilShared
+
+/// Lightweight read-only observer for Codex Desktop (`~/.codex/logs_2.sqlite`).
+/// Codex Desktop's app-server does not always invoke `~/.codex/hooks.json`,
+/// so watching its local SQLite event log guarantees reliable `running`, `waiting`,
+/// and `done` (completion popup) notifications with < 1ms overhead.
+final class CodexDesktopLogWatcher {
+    private let dbPath: String
+    private var lastSeenID: Int64 = 0
+    private var initialized = false
+    private let queue = DispatchQueue(label: "local.deskveil.codex-log-watcher", qos: .utility)
+
+    init() {
+        self.dbPath = "\(NSHomeDirectory())/.codex/logs_2.sqlite"
+    }
+
+    func poll(onUpdate: @escaping () -> Void) {
+        queue.async { [weak self] in
+            guard let self else { return }
+            guard FileManager.default.fileExists(atPath: self.dbPath) else { return }
+
+            var db: OpaquePointer?
+            let flags = SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX
+            guard sqlite3_open_v2(self.dbPath, &db, flags, nil) == SQLITE_OK, let db else {
+                if let db { sqlite3_close(db) }
+                return
+            }
+            defer { sqlite3_close(db) }
+            sqlite3_busy_timeout(db, 100)
+
+            if !self.initialized {
+                var stmt: OpaquePointer?
+                if sqlite3_prepare_v2(db, "SELECT COALESCE(MAX(id), 0) FROM logs;", -1, &stmt, nil) == SQLITE_OK {
+                    if sqlite3_step(stmt) == SQLITE_ROW {
+                        self.lastSeenID = sqlite3_column_int64(stmt, 0)
+                    }
+                }
+                sqlite3_finalize(stmt)
+                self.initialized = true
+                return
+            }
+
+            let sql = """
+            SELECT id, feedback_log_body
+            FROM logs
+            WHERE id > ?
+              AND target = 'codex_app_server::outgoing_message'
+              AND (
+                feedback_log_body LIKE '%turn/started%'
+                OR feedback_log_body LIKE '%turn/completed%'
+                OR feedback_log_body LIKE '%requestUserInput%'
+                OR feedback_log_body LIKE '%requestApproval%'
+              )
+            ORDER BY id ASC
+            LIMIT 30;
+            """
+
+            var stmt: OpaquePointer?
+            guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
+                return
+            }
+            defer { sqlite3_finalize(stmt) }
+            sqlite3_bind_int64(stmt, 1, self.lastSeenID)
+
+            var didChange = false
+            while sqlite3_step(stmt) == SQLITE_ROW {
+                let rowID = sqlite3_column_int64(stmt, 0)
+                if rowID > self.lastSeenID {
+                    self.lastSeenID = rowID
+                }
+                guard let cStr = sqlite3_column_text(stmt, 1) else { continue }
+                let body = String(cString: cStr)
+
+                if body.contains("turn/completed") {
+                    _ = try? LiveStatusStorage.write(
+                        id: "codex-desktop",
+                        tool: "Codex",
+                        state: .done,
+                        summary: "本轮任务已完成"
+                    )
+                    didChange = true
+                } else if body.contains("requestUserInput") {
+                    _ = try? LiveStatusStorage.write(
+                        id: "codex-desktop",
+                        tool: "Codex",
+                        state: .waiting,
+                        summary: "向你提问，等待回复"
+                    )
+                    didChange = true
+                } else if body.contains("requestApproval") {
+                    _ = try? LiveStatusStorage.write(
+                        id: "codex-desktop",
+                        tool: "Codex",
+                        state: .waiting,
+                        summary: "请求操作审批"
+                    )
+                    didChange = true
+                } else if body.contains("turn/started") {
+                    _ = try? LiveStatusStorage.write(
+                        id: "codex-desktop",
+                        tool: "Codex",
+                        state: .running,
+                        summary: "正在处理任务"
+                    )
+                    didChange = true
+                }
+            }
+
+            if didChange {
+                DispatchQueue.main.async {
+                    onUpdate()
+                }
+            }
+        }
+    }
+}
 
 struct LiveToolGroup: Identifiable, Equatable {
     var id: String { tool }
@@ -15,6 +131,7 @@ final class LiveStatusMonitor: ObservableObject {
     private var directoryFD: Int32 = -1
     private var dispatchSource: DispatchSourceFileSystemObject?
     private var pollTimer: Timer?
+    private let codexDesktopWatcher = CodexDesktopLogWatcher()
 
     private let demoRecords: [LiveStatusRecord] = [
         LiveStatusRecord(
@@ -63,9 +180,15 @@ final class LiveStatusMonitor: ObservableObject {
         reload()
         startWatcher()
         pollTimer?.invalidate()
-        pollTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
+        codexDesktopWatcher.poll { [weak self] in
+            Task { @MainActor in self?.reload() }
+        }
+        pollTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 self?.reload()
+                self?.codexDesktopWatcher.poll { [weak self] in
+                    Task { @MainActor in self?.reload() }
+                }
             }
         }
     }
