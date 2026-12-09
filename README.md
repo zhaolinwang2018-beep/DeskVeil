@@ -3,6 +3,7 @@
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 [![macOS 13+](https://img.shields.io/badge/macOS-13.0%2B-black.svg)](https://github.com/zhaolinwang2018-beep/DeskVeil/releases)
 [![Swift](https://img.shields.io/badge/Swift-Native%20SwiftUI%20%2B%20AppKit-F05138.svg)](#)
+[![爱发电](https://img.shields.io/badge/%E7%88%B1%E5%8F%91%E7%94%B5-Sponsor-946ce6.svg)](https://ifdian.net/a/deskveil)
 
 > **macOS 离席隐私锁屏护罩 & AI 编程工具实时进度 / 桌面审批伴侣**  
 > **Native macOS lock-screen veil, per-app privacy shield & live AI coding agent approval center (100% local, zero ports).**
@@ -118,6 +119,14 @@ DeskVeil/
 - **Per-App Privacy Shield (Blacklist / Whitelist)**: Automatically hide sensitive apps like WeChat/WPS on lock (restored on unlock), or apply Z-order-aware window black-out masking — zero Screen Recording or Accessibility permissions required.
 - **Direct Touch ID & Local Password**: Native `LocalAuthenticationEmbeddedUI` Touch ID unlock directly on the lock screen, plus salted `CryptoKit` local password fallback.
 - **Floating Approval & Completion Popups**: Native `PermissionRequest` hook integration for Claude Code & Codex (approve/deny directly from a floating top-right glass card without switching windows), plus one-click jump-to-window completion alerts for Antigravity and MCP tools.
+
+---
+
+## 赞助与支持（Sponsor）
+
+如果 **DeskVeil（静幕）** 帮到了你的日常 AI 编程与办公，欢迎给仓库点一颗 ⭐ Star，或者在爱发电请作者喝杯咖啡支持持续迭代：
+
+- **爱发电主页**：[https://ifdian.net/a/deskveil](https://ifdian.net/a/deskveil)
 
 ---
 
