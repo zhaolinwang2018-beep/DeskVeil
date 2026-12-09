@@ -1,6 +1,11 @@
 # DeskVeil（静幕）
 
-> **macOS 离席隐私锁屏护罩 & AI 编程工具实时进度 / 桌面审批伴侣**
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
+[![macOS 13+](https://img.shields.io/badge/macOS-13.0%2B-black.svg)](https://github.com/zhaolinwang2018-beep/DeskVeil/releases)
+[![Swift](https://img.shields.io/badge/Swift-Native%20SwiftUI%20%2B%20AppKit-F05138.svg)](#)
+
+> **macOS 离席隐私锁屏护罩 & AI 编程工具实时进度 / 桌面审批伴侣**  
+> **Native macOS lock-screen veil, per-app privacy shield & live AI coding agent approval center (100% local, zero ports).**
 
 **DeskVeil（静幕）** 是一款 100% 纯原生 Swift（SwiftUI + AppKit）编写的 macOS 轻量级工具。离开工位时一键锁定键鼠操作，让编译、训练与 AI 编程 Agent 在后台持续运行；未锁屏时则在桌面右上角提供零打扰的审批直批与任务完成提醒。
 
@@ -102,3 +107,20 @@ DeskVeil/
 ## 注意事项
 
 - 静幕是一款桌面级轻量锁屏护罩，适合短时离席时锁定键鼠并保持后台任务运行；如需系统级账户安全保护，请使用 macOS 系统自带锁屏（`⌃⌘Q`）。
+
+---
+
+## English Overview
+
+**DeskVeil** is a 100% native macOS utility written in Swift (SwiftUI + AppKit) designed for developers running AI coding agents (Claude Code, Codex, Antigravity, Cursor, Gemini CLI, OpenCode, Kimi Code, etc.):
+
+- **Multi-Monitor Lock Screen Veil**: Lock keyboard & mouse input while keeping builds and AI tasks running (`IOKit` power assertions), with 6 themes (Frosted Glass, Transparent Monitor, and 4 Apple-style animated ambient themes).
+- **Per-App Privacy Shield (Blacklist / Whitelist)**: Automatically hide sensitive apps like WeChat/WPS on lock (restored on unlock), or apply Z-order-aware window black-out masking — zero Screen Recording or Accessibility permissions required.
+- **Direct Touch ID & Local Password**: Native `LocalAuthenticationEmbeddedUI` Touch ID unlock directly on the lock screen, plus salted `CryptoKit` local password fallback.
+- **Floating Approval & Completion Popups**: Native `PermissionRequest` hook integration for Claude Code & Codex (approve/deny directly from a floating top-right glass card without switching windows), plus one-click jump-to-window completion alerts for Antigravity and MCP tools.
+
+---
+
+## License
+
+This project is licensed under the **GNU General Public License v3.0 (GPL-3.0)** — see the [LICENSE](LICENSE) file for details.

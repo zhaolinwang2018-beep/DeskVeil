@@ -21,6 +21,11 @@ struct ApprovalCardItem: Identifiable, Equatable {
     var kind: Kind
 }
 
+final class ApprovalToastPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+}
+
 @MainActor
 final class ApprovalPopupCoordinator: ObservableObject {
     @Published private(set) var activeCards: [ApprovalCardItem] = []
@@ -225,7 +230,12 @@ final class ApprovalPopupCoordinator: ObservableObject {
     func respond(to card: ApprovalCardItem, decision: ApprovalDecision) {
         if card.id.hasPrefix("demo-") {
             demoCards.removeAll { $0.id == card.id }
-            if decision == .deferToApp {
+            switch decision {
+            case .allow:
+                model?.bannerNotice = "测试弹窗：已点击「同意」"
+            case .deny:
+                model?.bannerNotice = "测试弹窗：已点击「拒绝 / 关闭」"
+            case .deferToApp:
                 activateToolWindow(tool: card.tool, sourceHint: card.sourceAppHint)
             }
             refreshCards()
@@ -270,13 +280,12 @@ final class ApprovalPopupCoordinator: ObservableObject {
                 guard let bid = app.bundleIdentifier?.lowercased() else { return false }
                 return targetBundles.contains(bid) || bid.contains(hint)
             }) {
-                match.unhide()
-                match.activate(options: [.activateAllWindows, .activateIgnoringOtherApps])
+                bringToFront(match)
                 return
             }
         }
 
-        // 2. Match by AI tool name
+        // 2. Match by AI tool name (including IDE embedded terminals as fallback for CLI tools)
         let normalized = tool.lowercased()
         let candidateKeywords: [String]
         if normalized.contains("antigravity") {
@@ -284,9 +293,9 @@ final class ApprovalPopupCoordinator: ObservableObject {
         } else if normalized.contains("cursor") {
             candidateKeywords = ["cursor"]
         } else if normalized.contains("codex") {
-            candidateKeywords = ["codex", "chatgpt", "iterm", "warp", "ghostty", "terminal"]
+            candidateKeywords = ["codex", "chatgpt", "iterm", "warp", "ghostty", "terminal", "intellij", "pycharm", "goland", "vscode", "antigravity"]
         } else if normalized.contains("claude") {
-            candidateKeywords = ["claude", "iterm", "warp", "ghostty", "terminal", "code"]
+            candidateKeywords = ["claude", "iterm", "warp", "ghostty", "terminal", "intellij", "pycharm", "goland", "vscode", "antigravity"]
         } else if normalized.contains("windsurf") {
             candidateKeywords = ["windsurf"]
         } else if normalized.contains("trae") {
@@ -294,7 +303,7 @@ final class ApprovalPopupCoordinator: ObservableObject {
         } else if normalized.contains("zed") {
             candidateKeywords = ["zed"]
         } else {
-            candidateKeywords = [normalized, "iterm", "warp", "terminal"]
+            candidateKeywords = [normalized, "iterm", "warp", "terminal", "antigravity"]
         }
 
         for keyword in candidateKeywords {
@@ -303,10 +312,32 @@ final class ApprovalPopupCoordinator: ObservableObject {
                 let bid = (app.bundleIdentifier ?? "").lowercased()
                 return name.contains(keyword) || bid.contains(keyword)
             }) {
-                match.unhide()
-                match.activate(options: [.activateAllWindows, .activateIgnoringOtherApps])
+                bringToFront(match)
                 return
             }
+        }
+
+        // 3. Fallback: if Terminal.app isn't running yet, open it
+        let terminalURL = URL(fileURLWithPath: "/System/Applications/Utilities/Terminal.app")
+        if FileManager.default.fileExists(atPath: terminalURL.path) {
+            let cfg = NSWorkspace.OpenConfiguration()
+            cfg.activates = true
+            NSWorkspace.shared.openApplication(at: terminalURL, configuration: cfg)
+        }
+    }
+
+    private func bringToFront(_ app: NSRunningApplication) {
+        app.unhide()
+        if let bundleURL = app.bundleURL {
+            let cfg = NSWorkspace.OpenConfiguration()
+            cfg.activates = true
+            NSWorkspace.shared.openApplication(at: bundleURL, configuration: cfg) { _, _ in
+                DispatchQueue.main.async {
+                    app.activate(options: [.activateAllWindows, .activateIgnoringOtherApps])
+                }
+            }
+        } else {
+            app.activate(options: [.activateAllWindows, .activateIgnoringOtherApps])
         }
     }
 
@@ -329,12 +360,13 @@ final class ApprovalPopupCoordinator: ObservableObject {
             return
         }
 
-        let newPanel = NSPanel(
+        let newPanel = ApprovalToastPanel(
             contentRect: frame,
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
         )
+        newPanel.becomesKeyOnlyIfNeeded = true
         newPanel.level = .floating
         newPanel.isOpaque = false
         newPanel.backgroundColor = .clear
