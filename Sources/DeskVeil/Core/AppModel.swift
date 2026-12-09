@@ -268,7 +268,11 @@ final class AppModel: ObservableObject {
             self.shortcutBinding = .default
         }
 
-        integrations.repairOutdatedPathsIfNeeded()
+        if liveStatusMasterEnabled {
+            integrations.connectAllDetected()
+        } else {
+            integrations.repairOutdatedPathsIfNeeded()
+        }
         refreshEnvironmentState()
         liveMonitor.start()
         approvalCoordinator.start(model: self)

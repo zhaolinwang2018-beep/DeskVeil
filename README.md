@@ -72,11 +72,13 @@
 
 | 工具 | 接入方式 | 支持能力 |
 | :--- | :--- | :--- |
-| **Claude Code** | 原生 Hooks（自动备份写入） | 锁屏进度 · 同步直批（同意/拒绝）· 提问提醒 · 完成弹窗 |
+| **Claude Code** | 原生 Hooks（一键自动备份写入） | 锁屏进度 · 同步直批（同意/拒绝）· 提问提醒 · 完成弹窗 |
 | **Codex Desktop & CLI** | 原生 Hooks + 只读 SQLite 实时监听 | 锁屏进度 · 权限审批弹窗 · 提问提醒 · 完成弹窗 |
 | **Antigravity** | 原生 `hooks.json` + 本地 stdio MCP | 锁屏进度 · 提问提醒 · 完成弹窗 · 一键跳转 |
-| **Cursor / Gemini CLI / OpenCode / Kimi Code** | 本地 stdio MCP（一键接入） | 锁屏进度 · 审批与完成提醒 · 一键跳转 |
-| **Windsurf / Trae / Cline / 其他工具** | 复制 `mcp.json` 或 CLI 命令 | 暴露 `update_lock_status` / `clear_lock_status` |
+| **Cursor** | 原生 `~/.cursor/hooks.json` + 本地 stdio MCP | 锁屏进度 · 全自动运行与完成弹窗 · 一键跳转 |
+| **Gemini CLI** | 本地 stdio MCP + 自动写入全局 `GEMINI.md` 规则 | 锁屏进度 · 审批与完成提醒 · 一键跳转 |
+| **Windsurf / Trae / Kiro / CodeBuddy / OpenCode / Kimi Code** | 一键自动接入本地 stdio MCP | 锁屏进度 · 审批与完成提醒 · 一键跳转 |
+| **其他自定义工具** | 复制 `mcp.json` 或 CLI 命令 | 暴露 `update_lock_status` / `clear_lock_status` |
 
 ---
 

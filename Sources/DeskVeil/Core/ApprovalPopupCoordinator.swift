@@ -303,8 +303,14 @@ final class ApprovalPopupCoordinator: ObservableObject {
             candidateKeywords = ["windsurf"]
         } else if normalized.contains("trae") {
             candidateKeywords = ["trae"]
+        } else if normalized.contains("kiro") {
+            candidateKeywords = ["kiro"]
+        } else if normalized.contains("codebuddy") {
+            candidateKeywords = ["codebuddy", "code"]
         } else if normalized.contains("zed") {
             candidateKeywords = ["zed"]
+        } else if normalized.contains("gemini") || normalized.contains("opencode") || normalized.contains("kimi") {
+            candidateKeywords = ["iterm", "warp", "ghostty", "terminal", "intellij", "pycharm", "vscode", "antigravity"]
         } else {
             candidateKeywords = [normalized, "iterm", "warp", "terminal", "antigravity"]
         }
