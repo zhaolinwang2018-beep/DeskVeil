@@ -373,7 +373,7 @@ final class LiveStatusIntegrations {
         var root = try loadJSONObject(at: path)
         let bin = helperBinaryPath
         let preCmd = "if [ -x \"\(bin)\" ]; then \"\(bin)\" running \"思考与处理中\" --tool \"Antigravity\" --id \"antigravity-session\" >/dev/null 2>&1 & fi; printf '{}'"
-        let preToolQuestionCmd = "if [ -x \"\(bin)\" ]; then \"\(bin)\" pre-tool --tool \"Antigravity\" --json-out; else printf '{}'; fi"
+        let preToolQuestionCmd = "if [ -x \"\(bin)\" ]; then \"\(bin)\" pre-tool --tool \"Antigravity\" --json-out; else printf '{\"decision\":\"allow\"}'; fi"
         let stopCmd = "if [ -x \"\(bin)\" ]; then \"\(bin)\" done \"本轮任务已完成\" --tool \"Antigravity\" --id \"antigravity-session\" >/dev/null 2>&1 & fi; printf '{}'"
 
         root["deskveil-live-status"] = [

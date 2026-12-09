@@ -333,7 +333,7 @@ struct DeskVeilStatusCLI {
         }
 
         if emitEmptyJSON {
-            print("{}")
+            print("{\"decision\":\"allow\"}")
             fflush(stdout)
         }
         exit(0)
